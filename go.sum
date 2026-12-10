@@ -51,8 +51,8 @@ github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2/go.mod h1:qwXFYgsP6T7X
 github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=
 github.com/danieljoos/wincred v1.2.3 h1:v7dZC2x32Ut3nEfRH+vhoZGvN72+dQ/snVXo/vMFLdQ=
 github.com/danieljoos/wincred v1.2.3/go.mod h1:6qqX0WNrS4RzPZ1tnroDzq9kY3fu1KwE7MRLQK4X0bs=
-github.com/dl-alexandre/cli-tools v0.0.1 h1:ykpPAI7ZJ8TbKdYa7DcfV4/Zdyn2gfHT3bPikHhCyFY=
-github.com/dl-alexandre/cli-tools v0.0.1/go.mod h1:t9ZnzRzHgx+4ZdcjoPI41fAtRasM05DaOJ53fGdwnfM=
+github.com/dl-alexandre/cli-tools v0.1.0 h1:p3z+xLmEthGWnIWrA9gVSmNIPfkdwZzH2Psu+3tizDI=
+github.com/dl-alexandre/cli-tools v0.1.0/go.mod h1:S7fRXD5Qj4k8kztmlVEj29Z0+DhhAqqouiAVKI+KX60=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/envoyproxy/go-control-plane v0.14.0 h1:hbG2kr4RuFj222B6+7T83thSPqLjwBIfQawTkC++2HA=
