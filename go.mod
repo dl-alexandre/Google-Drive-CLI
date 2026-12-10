@@ -12,7 +12,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
-	github.com/dl-alexandre/cli-tools v0.0.1
+	github.com/dl-alexandre/cli-tools v0.1.0
 	github.com/google/uuid v1.6.0
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/sahilm/fuzzy v0.1.3
