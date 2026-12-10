@@ -34,6 +34,7 @@ jobs:
     outputs:
       drift_detected: ${{ steps.check.outputs.drift_detected }}
       services_changed: ${{ steps.check.outputs.services_changed }}
+      pull_request_url: ${{ steps.drift-pr.outputs.pull-request-url }}
     
     steps:
     - name: Checkout repository
@@ -192,6 +193,9 @@ jobs:
         go test ./internal/google/generated/... -v
     
     - name: Create Pull Request
+      id: drift-pr
+      # Keep scheduled alerts working when branch publication or PR creation fails.
+      continue-on-error: ${{ github.event_name == 'schedule' }}
       if: steps.check.outputs.drift_detected == 'true' && !inputs.dry_run
       uses: peter-evans/create-pull-request@v8
       with:
@@ -235,6 +239,9 @@ jobs:
     - name: Manage drift issue
       if: github.event_name == 'schedule'
       uses: actions/github-script@v9
+      env:
+        DRIFT_PR_URL: ${{ needs.grpc-drift-detection.outputs.pull_request_url }}
+        SERVICES_CHANGED: ${{ needs.grpc-drift-detection.outputs.services_changed }}
       with:
         script: |
           const detectionSucceeded = '${{ needs.grpc-drift-detection.result }}' === 'success';
@@ -272,15 +279,20 @@ jobs:
           }
 
           const title = 'gRPC API drift detected';
+          const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`;
+          const runUrl = `${repoUrl}/actions/runs/${context.runId}`;
+          const nextStep = process.env.DRIFT_PR_URL
+            ? `Review the [generated pull request](${process.env.DRIFT_PR_URL}).`
+            : `No pull request URL was reported. Check the [workflow run](${runUrl}) and look for the [generated branch](${repoUrl}/tree/auto/grpc-api-drift).`;
           const body = `## gRPC API Drift Detected
           
           The weekly gRPC drift detection job found changes in the following services:
           
-          ${{ needs.grpc-drift-detection.outputs.services_changed }}
+          ${process.env.SERVICES_CHANGED}
           
-          Please review the PR created by the gRPC drift detection workflow.
+          ${nextStep}
           
-          Run: \`${{ github.run_id }}\`
+          [Workflow run](${runUrl})
           `;
           
           try {
