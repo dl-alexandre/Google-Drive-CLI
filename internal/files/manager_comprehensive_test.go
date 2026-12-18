@@ -1187,7 +1187,7 @@ func TestManager_Download(t *testing.T) {
 				Id:           "file123",
 				Name:         "original.txt",
 				MimeType:     "text/plain",
-				Size:         100,
+				Size:         int64(len("downloaded content")),
 				Capabilities: &drive.FileCapabilities{CanDownload: true},
 			},
 			mockStatus: http.StatusOK,
@@ -1201,6 +1201,7 @@ func TestManager_Download(t *testing.T) {
 				Id:           "file456",
 				Name:         "auto-name.txt",
 				MimeType:     "text/plain",
+				Size:         int64(len("downloaded content")),
 				Capabilities: &drive.FileCapabilities{CanDownload: true},
 			},
 			mockStatus: http.StatusOK,
@@ -1237,8 +1238,7 @@ func TestManager_Download(t *testing.T) {
 				callCount++
 				switch r.Method {
 				case http.MethodGet:
-					path := r.URL.Path
-					if strings.HasSuffix(path, "/download") {
+					if r.URL.Query().Get("alt") == "media" {
 						// Download request
 						w.Header().Set("Content-Type", "text/plain")
 						w.WriteHeader(http.StatusOK)

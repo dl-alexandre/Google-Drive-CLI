@@ -133,6 +133,32 @@ func ExecuteWithRetry[T any](ctx context.Context, client *Client, reqCtx *types.
 	return result, classifyError(lastErr, reqCtx, client.logger)
 }
 
+// ExecuteOnce runs a mutation request once and classifies any returned error.
+// It is useful for operations where replaying an ambiguous success could create
+// duplicate resources; resumable media requests already retry individual chunks.
+func ExecuteOnce[T any](ctx context.Context, client *Client, reqCtx *types.RequestContext, fn func() (T, error)) (T, error) {
+	var result T
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	logger := client.logger.WithTraceID(reqCtx.TraceID)
+	start := time.Now()
+	result, err := fn()
+	if err != nil {
+		logger.Error("API operation failed without replay",
+			logging.F("duration_ms", time.Since(start).Milliseconds()),
+			logging.F("error", err.Error()),
+			logging.F("requestType", reqCtx.RequestType),
+		)
+		return result, classifyError(err, reqCtx, client.logger)
+	}
+	logger.Info("API operation completed",
+		logging.F("duration_ms", time.Since(start).Milliseconds()),
+		logging.F("requestType", reqCtx.RequestType),
+	)
+	return result, nil
+}
+
 // isRetryable checks if an error is retryable
 func isRetryable(err error) bool {
 	var apiErr *googleapi.Error

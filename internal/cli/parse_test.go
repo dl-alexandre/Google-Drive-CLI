@@ -96,6 +96,11 @@ func TestParseFilesUploadWithFlags(t *testing.T) {
 	mustParse(t, "files", "upload", "/path/to/file.txt", "--parent", "PARENTID", "--name", "custom.txt")
 }
 
+func TestParseFilesDuplicates(t *testing.T) {
+	mustParse(t, "files", "duplicates")
+	mustParse(t, "files", "duplicates", "--parent", "FOLDERID", "--max-files", "2500", "--dry-run", "--json")
+}
+
 func TestParseFilesDownload(t *testing.T) {
 	mustParse(t, "files", "download", "FILEID")
 }

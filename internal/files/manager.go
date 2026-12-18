@@ -212,22 +212,17 @@ func (m *Manager) multipartUpload(ctx context.Context, reqCtx *types.RequestCont
 func (m *Manager) resumableUpload(ctx context.Context, reqCtx *types.RequestContext, reader io.Reader, metadata *drive.File, size int64, opts UploadOptions) (*drive.File, error) {
 	// Wrap reader with progress tracking for known size
 	progressReader := NewProgressReader(reader, size, "Uploading...", opts.Quiet)
-	call := m.client.Service().Files.Create(metadata).Media(progressReader)
+	call := m.client.Service().Files.Create(metadata).Media(progressReader,
+		googleapi.ChunkSize(4*1024*1024),
+		googleapi.ChunkRetryDeadline(5*time.Minute),
+	)
 	call = m.shaper.ShapeFilesCreate(call, reqCtx)
+	call = call.Context(ctx)
 
-	// For resumable uploads, we can use the ProgressUpdater callback
-	// to update the progress bar if the API supports it
-	if pr, ok := progressReader.(*ProgressReader); ok && !opts.Quiet {
-		call = call.ProgressUpdater(func(current, total int64) {
-			// The progress bar is already tracking via the reader,
-			// but we could add additional logic here if needed
-			_ = current
-			_ = total
-			_ = pr
-		})
-	}
-
-	return api.ExecuteWithRetry(ctx, m.client, reqCtx, func() (*drive.File, error) {
+	// The Drive client retries resumable chunks internally. Do not replay the
+	// entire create call after an ambiguous final response, which could create a
+	// second Drive file if the first upload already committed.
+	return api.ExecuteOnce(ctx, m.client, reqCtx, func() (*drive.File, error) {
 		return call.Do()
 	})
 }
@@ -237,7 +232,7 @@ func (m *Manager) Download(ctx context.Context, reqCtx *types.RequestContext, fi
 	reqCtx.InvolvedFileIDs = append(reqCtx.InvolvedFileIDs, fileID)
 
 	// Get file metadata first with exportLinks included for Workspace files
-	fields := "id,name,mimeType,size,capabilities,exportLinks"
+	fields := "id,name,mimeType,size,capabilities,exportLinks,md5Checksum,modifiedTime"
 	file, err := m.Get(ctx, reqCtx, fileID, fields)
 	if err != nil {
 		return err
@@ -260,51 +255,52 @@ func (m *Manager) Download(ctx context.Context, reqCtx *types.RequestContext, fi
 		}
 	}
 
-	outFile, err := os.Create(outputPath)
-	if err != nil {
-		return utils.NewAppError(utils.NewCLIError(utils.ErrCodeInvalidArgument,
-			fmt.Sprintf("Failed to create output file: %s", err)).Build())
-	}
-	defer func() {
-		if cerr := outFile.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-	}()
-
 	// Check if it's a Workspace file that needs export
 	if utils.IsWorkspaceMimeType(file.MimeType) {
-		return m.exportFile(ctx, reqCtx, fileID, file, opts, outFile)
+		return m.downloadWorkspaceAtomically(ctx, reqCtx, fileID, file, opts, outputPath)
 	}
 
-	return m.downloadBlob(ctx, reqCtx, fileID, outFile, file.Size, opts.Quiet)
+	return m.downloadBlobResumable(ctx, reqCtx, fileID, outputPath, file, opts.Quiet)
 }
 
-func (m *Manager) downloadBlob(ctx context.Context, reqCtx *types.RequestContext, fileID string, writer io.Writer, totalSize int64, quiet bool) (err error) {
+func (m *Manager) downloadBlobResponse(ctx context.Context, reqCtx *types.RequestContext, fileID string, offset int64) (*http.Response, error) {
 	call := m.client.Service().Files.Get(fileID)
 	call = m.shaper.ShapeFilesGet(call, reqCtx)
+	call = call.Context(ctx)
+	if offset > 0 {
+		call.Header().Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
 
 	// Download content
 	httpResp, err := call.Download()
 	if err != nil {
-		return utils.NewAppError(utils.NewCLIError(utils.ErrCodeNetworkError,
+		return nil, utils.NewAppError(utils.NewCLIError(utils.ErrCodeNetworkError,
 			fmt.Sprintf("Download failed: %s", err)).Build())
 	}
-	defer func() {
-		if cerr := httpResp.Body.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-	}()
+	return httpResp, nil
+}
 
-	// Wrap writer with progress tracking if we know the size
-	var progressWriter = writer
-	if totalSize > 0 {
-		progressWriter = NewProgressWriter(writer, totalSize, "Downloading...", quiet)
-	} else if httpResp.ContentLength > 0 {
-		progressWriter = NewProgressWriter(writer, httpResp.ContentLength, "Downloading...", quiet)
+func (m *Manager) downloadWorkspaceAtomically(ctx context.Context, reqCtx *types.RequestContext, fileID string, file *types.DriveFile, opts DownloadOptions, outputPath string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(outputPath), "."+filepath.Base(outputPath)+".gdrv-*")
+	if err != nil {
+		return utils.NewAppError(utils.NewCLIError(utils.ErrCodeInvalidArgument,
+			fmt.Sprintf("Failed to create output file: %s", err)).Build())
 	}
+	tmpPath := tmp.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
 
-	_, err = io.Copy(progressWriter, httpResp.Body)
-	return err
+	if err := m.exportFile(ctx, reqCtx, fileID, file, opts, tmp); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return replaceDownloadedFile(tmpPath, outputPath)
 }
 
 func (m *Manager) exportFile(ctx context.Context, reqCtx *types.RequestContext, fileID string, file *types.DriveFile, opts DownloadOptions, writer io.Writer) (err error) {
@@ -332,7 +328,7 @@ func (m *Manager) exportFile(ctx context.Context, reqCtx *types.RequestContext, 
 	}
 
 	// Try direct export first
-	call := m.client.Service().Files.Export(fileID, mimeType)
+	call := m.client.Service().Files.Export(fileID, mimeType).Context(ctx)
 	header := m.client.ResourceKeys().BuildHeader(reqCtx.InvolvedFileIDs)
 	if header != "" {
 		call.Header().Set("X-Goog-Drive-Resource-Keys", header)
@@ -477,6 +473,7 @@ func (m *Manager) Get(ctx context.Context, reqCtx *types.RequestContext, fileID 
 
 	call := m.client.Service().Files.Get(fileID)
 	call = m.shaper.ShapeFilesGet(call, reqCtx)
+	call = call.Context(ctx)
 	if fields != "" {
 		call = call.Fields(googleapi.Field(fields))
 	}
