@@ -184,11 +184,9 @@ func (s *RemoteScanner) ListTreeWithChanges(ctx context.Context, reqCtx *types.R
 	}
 
 	if needsFullScan {
-		fullEntries, err := s.ListTree(ctx, reqCtx, rootID)
-		if err != nil {
-			return nil, "", false, err
-		}
-		return fullEntries, newToken, true, nil
+		// Let the engine acquire a fresh start token before its replacement scan.
+		// Taking the token after the scan could lose changes made while it runs.
+		return nil, "", true, nil
 	}
 
 	return entries, newToken, false, nil

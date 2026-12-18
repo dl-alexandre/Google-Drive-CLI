@@ -5,7 +5,9 @@ Complete reference for all gdrv commands organized by category.
 ## Table of Contents
 
 - [File Operations](#file-operations)
+- [Resumable Transfers and Duplicate Detection](#resumable-transfers-and-duplicate-detection)
 - [Folder Operations](#folder-operations)
+- [Folder Sync](#folder-sync)
 - [Permission Management](#permission-management)
 - [Google Sheets](#google-sheets-operations)
 - [Google Docs](#google-docs-operations)
@@ -29,14 +31,33 @@ gdrv files delete <file-id>       # Delete file
 gdrv files trash <file-id>        # Move to trash
 gdrv files restore <file-id>      # Restore from trash
 gdrv files revisions <file-id>    # List revisions
+gdrv files duplicates             # Report duplicate binary files
 ```
 
 **Common Flags:**
 - `--json`: Output as JSON
 - `--quiet`: Suppress output
 - `--dry-run`: Preview without executing
-- `--output`: Specify download path
+- `--file-output`: Specify download path
 - `--doc`: Download Google Doc as text
+
+## Resumable Transfers and Duplicate Detection
+
+Large uploads use Drive's resumable upload protocol in 4 MiB chunks. Failed chunks are retried for up to five minutes while the command is running. Upload sessions are not saved across command restarts.
+
+Blob downloads use a partial file and a small metadata sidecar so a later run can resume at the saved byte offset. The partial data is checked against the remote size and MD5 checksum before it replaces the destination. Until the transfer verifies, an existing destination is left untouched. For an interrupted download, run the same command again with the same output path. The sidecar and partial file use the suffixes `.gdrv-partial.json` and `.gdrv-partial`; remove them manually only if you want to discard the saved transfer. Workspace document exports are written atomically but cannot resume.
+
+Duplicate detection compares the Drive MD5 checksum and file size. It only reports matches and never trashes or deletes files. The default scan is capped at 10,000 files; `truncated` or `incompleteSearch` in the result means the report may not include every duplicate.
+
+```bash
+# Report duplicates across accessible files
+gdrv files duplicates --json
+
+# Limit the report to direct children of a folder and scan a bounded number
+gdrv files duplicates --parent <folder-id> --max-files 2500 --dry-run --json
+```
+
+The command is read-only with or without `--dry-run`. A folder filter covers direct children only; it does not recursively walk subfolders.
 
 ## Folder Operations
 
@@ -528,6 +549,26 @@ gdrv changes stop <channel-id> <resource-id>
 # List changes including removed files
 gdrv changes list --page-token "12345" --include-removed --json
 ```
+
+## Folder Sync
+
+Sync configurations track the local baseline in a SQLite index. Push and pull use the Drive Changes API by default after the initial scan, and fall back to a fresh scan when the saved page token expires or a change cannot be placed safely in the indexed tree. The starting token is captured before a full scan so changes made during that scan are replayed on the next run.
+
+```bash
+# Initialize a configuration
+gdrv sync init ./local-folder <remote-folder-id> --json
+
+# Inspect the planned changes without applying them
+gdrv sync status <config-id> --json
+
+# Preview push changes, including optional deletion propagation
+gdrv sync push <config-id> --delete --dry-run --json
+
+# Apply the planned push after reviewing the preview
+gdrv sync push <config-id> --delete --json
+```
+
+Deletion propagation is opt-in through `--delete`. Dry-run and status commands do not update the sync index or apply remote/local changes. A successful push or pull records the new baseline and change token.
 
 ## Permission Auditing and Analysis
 

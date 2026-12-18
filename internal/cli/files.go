@@ -37,6 +37,7 @@ type FilesCmd struct {
 	BatchUpload   FilesBatchUploadCmd   `cmd:"batch-upload" help:"Upload multiple files"`
 	BatchDownload FilesBatchDownloadCmd `cmd:"batch-download" help:"Download multiple files"`
 	BatchDelete   FilesBatchDeleteCmd   `cmd:"batch-delete" help:"Delete multiple files"`
+	Duplicates    FilesDuplicatesCmd    `cmd:"" help:"Report duplicate files by checksum"`
 }
 
 type FilesListCmd struct {
@@ -151,6 +152,11 @@ type FilesBatchDeleteCmd struct {
 	Workers       int      `help:"Number of concurrent workers (1-10)" default:"3" name:"workers"`
 	ContinueOnErr bool     `help:"Continue on error" name:"continue-on-error"`
 	Permanent     bool     `help:"Permanently delete (skip trash)" name:"permanent"`
+}
+
+type FilesDuplicatesCmd struct {
+	Parent   string `help:"Limit the scan to direct children of this folder ID or path" name:"parent"`
+	MaxFiles int    `help:"Maximum number of files to scan" default:"10000" name:"max-files"`
 }
 
 func getFileManager(ctx context.Context, flags types.GlobalFlags) (*files.Manager, *api.Client, *types.RequestContext, *OutputWriter, error) {
@@ -668,6 +674,49 @@ func (cmd *FilesExportFormatsCmd) Run(globals *Globals) error {
 	}
 
 	return out.WriteSuccess("files.export-formats", result)
+}
+
+func (cmd *FilesDuplicatesCmd) Run(globals *Globals) error {
+	flags := globals.ToGlobalFlags()
+	out := NewOutputWriter(flags.OutputFormat, flags.Quiet, flags.Verbose)
+	if cmd.MaxFiles < 1 {
+		return out.WriteError("files.duplicates", utils.NewCLIError(utils.ErrCodeInvalidArgument, "--max-files must be greater than zero").Build())
+	}
+
+	ctx := context.Background()
+	mgr, client, reqCtx, out, err := getFileManager(ctx, flags)
+	if err != nil {
+		return out.WriteError("files.duplicates", utils.NewCLIError(utils.ErrCodeAuthRequired, err.Error()).Build())
+	}
+	parentID := cmd.Parent
+	if parentID != "" {
+		parentID, err = ResolveFileID(ctx, client, flags, parentID)
+		if err != nil {
+			var appErr *utils.AppError
+			if errors.As(err, &appErr) {
+				return out.WriteError("files.duplicates", appErr.CLIError)
+			}
+			return out.WriteError("files.duplicates", utils.NewCLIError(utils.ErrCodeInvalidPath, err.Error()).Build())
+		}
+	}
+
+	reqCtx.RequestType = types.RequestTypeListOrSearch
+	result, err := mgr.FindDuplicates(ctx, reqCtx, files.DuplicateOptions{
+		ParentID: parentID,
+		MaxFiles: cmd.MaxFiles,
+	})
+	if err != nil {
+		return handleCLIError(out, "files.duplicates", err)
+	}
+	return out.WriteSuccess("files.duplicates", map[string]interface{}{
+		"readOnly":         true,
+		"dryRun":           flags.DryRun,
+		"groups":           result.Groups,
+		"scannedFiles":     result.ScannedFiles,
+		"maxFiles":         result.MaxFiles,
+		"truncated":        result.Truncated,
+		"incompleteSearch": result.IncompleteSearch,
+	})
 }
 
 func (cmd *FilesBatchUploadCmd) Run(globals *Globals) error {

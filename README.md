@@ -20,6 +20,8 @@ A **fast**, **lightweight**, and **AI-agent friendly** CLI for Google Drive. Man
 - **Authentication**: OAuth2 with device code fallback, multiple profiles, secure credential storage, service account support
 - **Shared Drives Support**: Full support for Google Workspace Shared Drives
 - **Advanced Safety Controls**: Dry-run mode, confirmation prompts, idempotent operations
+- **Safe Transfers and Sync**: Chunk-retried large uploads, resumable verified downloads, and incremental folder sync
+- **Duplicate Detection**: Report exact checksum-and-size matches without changing Drive contents
 - **Rich CLI Interface**: 50+ commands with help, examples, and multiple output formats (JSON, table)
 - **Production Logging**: Structured logging with debug mode and trace correlation
 - **Cross-Platform**: Works on macOS, Linux, and Windows

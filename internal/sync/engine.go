@@ -17,6 +17,8 @@ import (
 	"github.com/dl-alexandre/gdrv/internal/sync/index"
 	"github.com/dl-alexandre/gdrv/internal/sync/scanner"
 	"github.com/dl-alexandre/gdrv/internal/types"
+	"github.com/dl-alexandre/gdrv/internal/utils"
+	"google.golang.org/api/googleapi"
 )
 
 type Engine struct {
@@ -95,32 +97,38 @@ func (e *Engine) Plan(ctx context.Context, cfg index.SyncConfig, opts Options, r
 
 	var remoteEntries map[string]scanner.RemoteEntry
 	changeToken := cfg.LastChangeToken
-
-	if opts.UseChanges && changeToken != "" {
-		newToken := ""
-		fullScan := false
-		remoteEntries, newToken, fullScan, err = e.remoteScanner.ListTreeWithChanges(ctx, reqCtx, cfg.RemoteRootID, changeToken, prevList)
-		if err != nil {
-			return Plan{}, err
+	if opts.UseChanges {
+		fullScan := changeToken == ""
+		if !fullScan {
+			newToken := ""
+			remoteEntries, newToken, fullScan, err = e.remoteScanner.ListTreeWithChanges(ctx, reqCtx, cfg.RemoteRootID, changeToken, prevList)
+			if err != nil {
+				if !isExpiredChangeToken(err) {
+					return Plan{}, err
+				}
+				fullScan = true
+			}
+			if !fullScan && newToken != "" {
+				changeToken = newToken
+			}
 		}
+
 		if fullScan {
+			// Establish the token before scanning. Changes that happen during the scan
+			// will then be replayed on the next sync instead of being skipped.
 			changeToken, err = e.remoteScanner.GetStartPageToken(ctx, reqCtx)
 			if err != nil {
 				return Plan{}, err
 			}
-		} else if newToken != "" {
-			changeToken = newToken
+			remoteEntries, err = e.remoteScanner.ListTree(ctx, reqCtx, cfg.RemoteRootID)
+			if err != nil {
+				return Plan{}, err
+			}
 		}
 	} else {
 		remoteEntries, err = e.remoteScanner.ListTree(ctx, reqCtx, cfg.RemoteRootID)
 		if err != nil {
 			return Plan{}, err
-		}
-		if opts.UseChanges {
-			changeToken, err = e.remoteScanner.GetStartPageToken(ctx, reqCtx)
-			if err != nil {
-				return Plan{}, err
-			}
 		}
 	}
 
@@ -157,6 +165,15 @@ func (e *Engine) Plan(ctx context.Context, cfg index.SyncConfig, opts Options, r
 		Prev:        prevMap,
 		ChangeToken: changeToken,
 	}, nil
+}
+
+func isExpiredChangeToken(err error) bool {
+	var apiErr *googleapi.Error
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == 410
+	}
+	var appErr *utils.AppError
+	return errors.As(err, &appErr) && appErr.CLIError.HTTPStatus == 410
 }
 
 func (e *Engine) Apply(ctx context.Context, cfg index.SyncConfig, plan Plan, opts Options, reqCtx *types.RequestContext) (Result, error) {

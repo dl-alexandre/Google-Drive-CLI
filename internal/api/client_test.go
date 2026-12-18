@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -121,6 +122,26 @@ func TestExecuteWithRetry_ContextCanceled(t *testing.T) {
 	}
 	if callCount != 1 {
 		t.Errorf("Expected 1 call before context check, got %d", callCount)
+	}
+}
+
+func TestExecuteOnceDoesNotReplayRetryableErrors(t *testing.T) {
+	client := NewClient(nil, 3, 1, logging.NewNoOpLogger())
+	reqCtx := NewRequestContext("default", "", types.RequestTypeMutation)
+	callCount := 0
+	_, err := ExecuteOnce(context.Background(), client, reqCtx, func() (string, error) {
+		callCount++
+		return "", &googleapi.Error{Code: 503, Message: "ambiguous upload response"}
+	})
+	if err == nil {
+		t.Fatal("ExecuteOnce() error = nil, want classified error")
+	}
+	if callCount != 1 {
+		t.Fatalf("request count = %d, want exactly one", callCount)
+	}
+	var appErr *utils.AppError
+	if !errors.As(err, &appErr) || appErr.CLIError.HTTPStatus != http.StatusServiceUnavailable {
+		t.Fatalf("error = %#v, want classified HTTP 503", err)
 	}
 }
 
