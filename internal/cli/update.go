@@ -1,9 +1,9 @@
 package cli
 
 import (
+	fleetcmd "github.com/dl-alexandre/cli-tools/command"
 	"github.com/dl-alexandre/cli-tools/update"
 	"github.com/dl-alexandre/cli-tools/version"
-	fleetcmd "github.com/dl-alexandre/gdrv/internal/fleetcmd"
 )
 
 // UpdateCheckCmd wraps cli-tools update functionality

@@ -3,8 +3,8 @@ package main
 import (
 	"os"
 
+	fleetcmd "github.com/dl-alexandre/cli-tools/command"
 	"github.com/dl-alexandre/gdrv/internal/cli"
-	fleetcmd "github.com/dl-alexandre/gdrv/internal/fleetcmd"
 	"github.com/dl-alexandre/gdrv/pkg/version"
 )
 
