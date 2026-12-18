@@ -119,7 +119,7 @@ func (m *Manager) downloadBlobResumable(ctx context.Context, reqCtx *types.Reque
 		return err
 	}
 	copyErr := func() error {
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		writeOffset, err := responseStartOffset(response, offset, file.Size)
 		if err != nil {
 			return err
@@ -284,7 +284,7 @@ func writeDownloadResumeState(path string, state downloadResumeState) error {
 		return err
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 	if err := tmp.Chmod(0600); err != nil {
 		_ = tmp.Close()
 		return err

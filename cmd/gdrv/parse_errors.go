@@ -31,7 +31,7 @@ All commands support JSON output for automation and scripting.`),
 		kong.Exit(func(code int) { exitCode = code }),
 	)
 	if err != nil {
-		fmt.Fprintf(stderr, "gdrv: error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "gdrv: error: %v\n", err)
 		return 1
 	}
 
@@ -42,7 +42,7 @@ All commands support JSON output for automation and scripting.`),
 	if err != nil {
 		if machineOutputRequested(args) {
 			if writeErr := writeParseErrorJSON(stderr, err); writeErr != nil {
-				fmt.Fprintf(stderr, "gdrv: error: could not write parse error: %v\n", writeErr)
+				_, _ = fmt.Fprintf(stderr, "gdrv: error: could not write parse error: %v\n", writeErr)
 				return 1
 			}
 			return utils.ExitInvalidArgument

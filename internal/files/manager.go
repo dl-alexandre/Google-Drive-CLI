@@ -263,28 +263,6 @@ func (m *Manager) Download(ctx context.Context, reqCtx *types.RequestContext, fi
 	return m.downloadBlobResumable(ctx, reqCtx, fileID, outputPath, file, opts.Quiet)
 }
 
-func (m *Manager) downloadBlob(ctx context.Context, reqCtx *types.RequestContext, fileID string, writer io.Writer, totalSize int64, quiet bool) (err error) {
-	httpResp, err := m.downloadBlobResponse(ctx, reqCtx, fileID, 0)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if cerr := httpResp.Body.Close(); cerr != nil && err == nil {
-			err = cerr
-		}
-	}()
-
-	var progressWriter = writer
-	if totalSize > 0 {
-		progressWriter = NewProgressWriter(writer, totalSize, "Downloading...", quiet)
-	} else if httpResp.ContentLength > 0 {
-		progressWriter = NewProgressWriter(writer, httpResp.ContentLength, "Downloading...", quiet)
-	}
-
-	_, err = io.Copy(progressWriter, httpResp.Body)
-	return err
-}
-
 func (m *Manager) downloadBlobResponse(ctx context.Context, reqCtx *types.RequestContext, fileID string, offset int64) (*http.Response, error) {
 	call := m.client.Service().Files.Get(fileID)
 	call = m.shaper.ShapeFilesGet(call, reqCtx)
@@ -309,7 +287,7 @@ func (m *Manager) downloadWorkspaceAtomically(ctx context.Context, reqCtx *types
 			fmt.Sprintf("Failed to create output file: %s", err)).Build())
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 
 	if err := m.exportFile(ctx, reqCtx, fileID, file, opts, tmp); err != nil {
 		_ = tmp.Close()
