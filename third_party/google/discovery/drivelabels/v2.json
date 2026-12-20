@@ -638,7 +638,10 @@
             "$ref": "GoogleAppsDriveLabelsV2Label",
             "type": ""
           },
-          "scopes": null,
+          "scopes": [
+            "https://www.googleapis.com/auth/drive.admin.labels",
+            "https://www.googleapis.com/auth/drive.labels"
+          ],
           "supportsMediaUpload": false,
           "supportsMediaDownload": false,
           "flatPath": "v2/labels/{labelsId}:updateLabelEnabledAppSettings",
@@ -928,7 +931,7 @@
                   "description": "Required. Label permission resource name.",
                   "default": null,
                   "required": true,
-                  "pattern": "^labels/[^/]+/permissions/[^/]+$",
+                  "pattern": "^labels/[^/]+/permissions/.*$",
                   "format": "",
                   "minimum": "",
                   "maximum": "",
@@ -1342,7 +1345,7 @@
                       "description": "Required. Label permission resource name.",
                       "default": null,
                       "required": true,
-                      "pattern": "^labels/[^/]+/revisions/[^/]+/permissions/[^/]+$",
+                      "pattern": "^labels/[^/]+/revisions/[^/]+/permissions/.*$",
                       "format": "",
                       "minimum": "",
                       "maximum": "",
