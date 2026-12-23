@@ -7,7 +7,7 @@ require (
 	cloud.google.com/go/apps v1.4.1
 	cloud.google.com/go/iam v1.15.1
 	cloud.google.com/go/logging v1.22.0
-	cloud.google.com/go/longrunning v1.5.0
+	cloud.google.com/go/longrunning v1.6.0
 	cloud.google.com/go/monitoring v1.32.1
 	github.com/alecthomas/kong v1.17.0
 	github.com/charmbracelet/bubbletea v1.3.11
