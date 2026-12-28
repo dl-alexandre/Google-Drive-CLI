@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	cloud.google.com/go/ai v1.3.1
-	cloud.google.com/go/apps v1.4.1
+	cloud.google.com/go/apps v1.5.0
 	cloud.google.com/go/iam v1.15.1
 	cloud.google.com/go/logging v1.22.0
 	cloud.google.com/go/longrunning v1.6.0
